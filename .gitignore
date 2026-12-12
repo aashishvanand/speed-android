@@ -1,0 +1,21 @@
+# Android Studio / Gradle
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+build/
+/captures
+.externalNativeBuild/
+.cxx/
+.kotlin/
+
+# Signing: never commit keys
+*.jks
+*.keystore
+keystore.properties
+
+# Local planning and store material (as in speed-ios)
+TODO.md
+PlayStore/
+TODO.md

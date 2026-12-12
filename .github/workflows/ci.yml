@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      emulators:
+        description: Also run the instrumented smoke test on the phone, tablet and fold emulators
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: Style (ktlint)
+        run: ./gradlew ktlintCheck
+      - name: Engine, data and UI tests (JVM, no network)
+        run: ./gradlew :engine:test :data:testDebugUnitTest :app:testDebugUnitTest
+      - name: Lint
+        run: ./gradlew :app:lintDebug :data:lintDebug
+      - name: Assemble
+        run: ./gradlew :app:assembleDebug :app:assembleRelease
+      # Baselines are recorded on macOS; font rasterisation can differ a pixel
+      # or two on Linux, so differences are reported, not fatal. Download the
+      # artifact to see them.
+      - name: Compare screenshots
+        run: ./gradlew :app:compareRoborazziDebug
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: reports
+          path: |
+            */build/reports/
+            app/build/outputs/roborazzi/
+          retention-days: 14
+
+  emulators:
+    if: github.event_name == 'workflow_dispatch' && inputs.emulators
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Smoke test on phone, tablet and fold (Gradle Managed Devices)
+        run: ./gradlew :app:formFactorsGroupDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: emulator-reports
+          path: app/build/reports/androidTests/
+          retention-days: 14

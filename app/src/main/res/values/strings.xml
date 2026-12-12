@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name">Edge Speed</string>
+
+    <!-- Header -->
+    <string name="title_idle">Speed Test</string>
+    <string name="title_finished">Speed Test Result</string>
+    <string name="title_running">Testing Network Speed…</string>
+    <string name="status_ready">Ready to test</string>
+    <string name="status_offline">You\'re offline. Connect to run a test.</string>
+    <string name="status_data_saver">Data Saver is on. %1$s</string>
+    <string name="status_metered">On a metered connection. %1$s</string>
+    <string name="start_prompt_touch">Tap Start Test.</string>
+    <string name="start_prompt_tv">Select Start Test.</string>
+    <string name="status_connecting">Finding the nearest server…</string>
+    <string name="status_latency">Measuring latency…</string>
+    <string name="status_download">Testing download speed…</string>
+    <string name="status_upload">Testing upload speed…</string>
+    <string name="status_failed">Test couldn\'t complete</string>
+    <string name="status_measured_now">Measured just now</string>
+    <string name="status_measured_ago">Measured %1$s</string>
+    <string name="status_data_used">%1$s · %2$s used</string>
+
+    <!-- Hero card -->
+    <string name="hero_ping">Ping</string>
+    <string name="hero_download">Download</string>
+    <string name="hero_upload">Upload</string>
+    <string name="hero_p90">90th percentile</string>
+    <string name="hero_a11y_finished">Download, 90th percentile</string>
+    <string name="hero_a11y_speed">Speed</string>
+    <string name="pending">Pending</string>
+    <string name="unit_ms">ms</string>
+
+    <!-- Stat chips -->
+    <string name="chip_upload">Upload</string>
+    <string name="chip_latency">Latency</string>
+    <string name="chip_loaded_latency">Loaded Latency</string>
+    <string name="chip_idle_latency">Idle Latency</string>
+    <string name="chip_jitter">Jitter</string>
+
+    <!-- Actions -->
+    <string name="action_start">Start Test</string>
+    <string name="action_test_again">Test Again</string>
+    <string name="action_try_again">Try Again</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_history">History</string>
+    <string name="action_options">Options</string>
+    <string name="option_start_automatically">Start Tests Automatically</string>
+    <string name="option_warn_metered">Warn on Metered Networks</string>
+    <string name="option_privacy_policy">Privacy Policy</string>
+    <string name="option_not_affiliated">Not affiliated with Cloudflare</string>
+
+    <!-- Metered confirmation -->
+    <string name="metered_title">This network may be metered</string>
+    <string name="metered_message">A full test moves as much data as this link can carry for about 16 seconds: up to around 1 GB each way on a very fast connection, far less at typical mobile speeds.</string>
+
+    <!-- Failures (same wording as the iOS app) -->
+    <string name="failure_offline_title">No Internet Connection</string>
+    <string name="failure_offline_message">Connect to Wi-Fi, mobile data or Ethernet to run a speed test.</string>
+    <string name="failure_data_title">Data Not Allowed</string>
+    <string name="failure_data_message">This network won\'t carry the test. Check that mobile data is allowed for Edge Speed and that it isn\'t restricted in Settings.</string>
+    <string name="failure_unreachable_title">Can\'t Reach Cloudflare</string>
+    <string name="failure_unreachable_message">You\'re connected, but speed.cloudflare.com didn\'t respond. You may be behind a captive portal or on a network that blocks it.</string>
+    <string name="failure_captive_message">This network wants you to sign in before it carries traffic. Open the network\'s sign-in page, then try again.</string>
+    <string name="failure_interrupted_title">Connection Lost</string>
+    <string name="failure_interrupted_message">The connection dropped partway through, so there isn\'t enough data for an accurate result.</string>
+    <string name="failure_rejected_title">Test Refused</string>
+    <string name="failure_rate_limited_message">speed.cloudflare.com is limiting requests from your network (HTTP 429). Wait a few minutes and try again.</string>
+    <string name="failure_rejected_message" tools:ignore="PluralsCandidate">speed.cloudflare.com answered with HTTP %1$d instead of test data. A network filter or proxy may be blocking it.</string>
+    <string name="failure_unknown_title">Test Failed</string>
+
+    <!-- Result cards -->
+    <string name="card_quality">Network Quality</string>
+    <string name="quality_streaming">Video Streaming</string>
+    <string name="quality_gaming">Online Gaming</string>
+    <string name="quality_chatting">Video Chatting</string>
+    <string name="grade_bad">Bad</string>
+    <string name="grade_poor">Poor</string>
+    <string name="grade_average">Average</string>
+    <string name="grade_good">Good</string>
+    <string name="grade_great">Great</string>
+    <string name="card_server">Server Location</string>
+    <string name="server_server">Server</string>
+    <string name="server_country">Country</string>
+    <string name="server_network">Your network</string>
+    <string name="server_your_area">Your area</string>
+    <!-- IP-based estimate from Cloudflare, never the device's location. -->
+    <string name="server_your_area_value">%1$s (approx.)</string>
+    <string name="server_ip">Your IP</string>
+    <string name="server_ip_show">Show</string>
+    <string name="server_ip_hidden">Hidden</string>
+    <string name="server_ip_hint_show">Shows the address</string>
+    <string name="server_ip_hint_hide">Hides the address</string>
+    <string name="card_latency">Latency Measurements</string>
+    <string name="latency_unloaded">Unloaded</string>
+    <string name="latency_download">During download</string>
+    <string name="latency_upload">During upload</string>
+    <string name="not_measured">Not measured</string>
+    <string name="latency_avg">%1$s avg</string>
+    <string name="latency_avg_jitter">%1$s avg · %2$s jitter</string>
+    <string name="empty_value">–</string>
+
+    <!-- Announcements -->
+    <string name="announce_latency">Measuring latency</string>
+    <string name="announce_download">Testing download speed</string>
+    <string name="announce_upload">Testing upload speed</string>
+    <string name="announce_finished">Test complete. Download %1$s, upload %2$s, latency %3$s milliseconds.</string>
+    <string name="announce_failed">Test failed. %1$s.</string>
+
+    <!-- History -->
+    <string name="history_title">History</string>
+    <string name="history_done">Done</string>
+    <string name="history_export">Export</string>
+    <string name="history_clear_all">Clear All</string>
+    <string name="history_delete">Delete</string>
+    <string name="history_empty_title">No Results Yet</string>
+    <string name="history_empty_message">Run a speed test to see your history here.</string>
+    <string name="history_retention" tools:ignore="PluralsCandidate">Only your latest %1$d results are kept. Older ones are removed automatically.</string>
+    <string name="history_about">Edge Speed is an independent app. It isn\'t affiliated with or endorsed by Cloudflare. Tests run against speed.cloudflare.com, which receives your IP address and the measurements.</string>
+    <string name="history_privacy_tv">Privacy policy: %1$s</string>
+    <plurals name="history_clear_confirm">
+        <item quantity="one">Delete %1$d result?</item>
+        <item quantity="other">Delete all %1$d results?</item>
+    </plurals>
+    <string name="history_clear_message">This can\'t be undone.</string>
+    <string name="history_delete_all">Delete All</string>
+    <string name="history_health_temporary">History couldn\'t be opened, so results are only kept until the app closes.</string>
+    <string name="history_health_reset">Your earlier history couldn\'t be read, so it was reset.</string>
+    <string name="history_health_error">Couldn\'t save history: %1$s</string>
+    <string name="history_select_result">Select a result to see its details.</string>
+    <string name="history_result">Result</string>
+    <string name="history_measurements">Measurements</string>
+    <string name="history_network">Network</string>
+    <string name="history_connection">Connection</string>
+    <string name="history_isp">Network</string>
+    <string name="history_date">Date</string>
+    <string name="back">Back</string>
+    <string name="export_chooser">Export results</string>
+
+    <!-- Connection types -->
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_cellular">Mobile</string>
+    <string name="connection_ethernet">Ethernet</string>
+    <string name="connection_other">Other</string>
+    <string name="connection_unknown">Unknown</string>
+</resources>

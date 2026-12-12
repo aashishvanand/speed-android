@@ -1,0 +1,73 @@
+name: Release
+
+# Pushing to `release` builds a signed AAB and uploads it to Play's internal
+# testing track. Bump app.versionCode in gradle.properties and add a
+# CHANGELOG.md entry first; Play rejects a versionCode it has seen before.
+#
+# Repository secrets:
+#   UPLOAD_KEYSTORE_BASE64    base64 of the upload keystore (.jks)
+#   UPLOAD_KEYSTORE_PASSWORD, UPLOAD_KEY_ALIAS, UPLOAD_KEY_PASSWORD
+#   PLAY_SERVICE_ACCOUNT_JSON a service account with release access to the app
+#   MAPS_API_KEY              Google Maps key (GCP project edge-speed-android);
+#                             without it the build ships the bundled dot map only
+# Play App Signing holds the real signing key; this is only the upload key.
+# Play only accepts API uploads once the first AAB was uploaded by hand in
+# Play Console, so do that once before relying on this workflow.
+
+on:
+  push:
+    branches: [release]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  internal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: Tests and lint
+        run: ./gradlew ktlintCheck :engine:test :data:testDebugUnitTest :app:testDebugUnitTest :app:lintRelease
+      - name: Write the upload key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/upload.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > keystore.properties
+      - name: Build the AAB
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+        run: ./gradlew :app:bundleRelease
+      # The upload action does not need the upload key or its passwords.
+      - name: Remove the key
+        if: always()
+        run: rm -f keystore.properties "$RUNNER_TEMP/upload.jks"
+      - name: Upload to Play internal testing
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: me.aashishvanand.speed
+          releaseFiles: app/build/outputs/bundle/release/app-release.aab
+          track: internal
+          status: completed
+          mappingFile: app/build/outputs/mapping/release/mapping.txt
