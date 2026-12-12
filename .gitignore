@@ -15,7 +15,5 @@ build/
 *.keystore
 keystore.properties
 
-# Local planning and store material (as in speed-ios)
-TODO.md
+# Local store material (as in speed-ios)
 PlayStore/
-TODO.md
