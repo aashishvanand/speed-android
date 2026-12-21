@@ -8,6 +8,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -22,6 +23,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.LocalContentColor as TvLocalContentColor
+import androidx.tv.material3.MaterialTheme as TvMaterialTheme
+import androidx.tv.material3.Typography as TvTypography
+import androidx.tv.material3.darkColorScheme as tvDarkColorScheme
 import me.aashishvanand.speed.engine.QualityGrade
 
 val CfOrange = Color(0xFFF6821F)
@@ -67,6 +72,25 @@ private val DarkColors = darkColorScheme(
     secondary = Color(0xFF9CC2FF)
 )
 
+private val TvDarkColors = tvDarkColorScheme(
+    primary = Color(0xFFFFB68D),
+    onPrimary = Color(0xFF552000),
+    primaryContainer = Color(0xFF7A3000),
+    onPrimaryContainer = Color(0xFFFFDBC8),
+    secondary = Color(0xFF9CC2FF)
+)
+
+private val TvTypography = TvTypography().let { base ->
+    base.copy(
+        bodyMedium = base.bodyLarge,
+        bodyLarge = base.titleMedium.copy(fontSize = 20.sp),
+        labelLarge = base.titleMedium,
+        titleMedium = base.titleLarge,
+        titleLarge = base.headlineSmall,
+        headlineSmall = base.headlineMedium
+    )
+}
+
 @Composable
 fun EdgeSpeedTheme(isTv: Boolean = LocalContext.current.let { remember(it) { it.isTelevision() } }, content: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -102,8 +126,23 @@ fun EdgeSpeedTheme(isTv: Boolean = LocalContext.current.let { remember(it) { it.
         LocalReduceMotion provides reduceMotion,
         LocalHighContrast provides highContrast
     ) {
-        MaterialTheme(colorScheme = colors, typography = typography, content = content)
+        if (isTv) {
+            TvMaterialTheme(colorScheme = TvDarkColors, typography = TvTypography) {
+                MaterialTheme(colorScheme = colors, typography = typography, content = content)
+            }
+        } else {
+            MaterialTheme(colorScheme = colors, typography = typography, content = content)
+        }
     }
+}
+
+/**
+ * Lets shared Material 3 `Text`/`Icon` children inside `androidx.tv.material3`
+ * interactive containers inherit the TV component's animated/focused content color.
+ */
+@Composable
+internal fun BridgeTvContentColor(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalContentColor provides TvLocalContentColor.current, content = content)
 }
 
 /**

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -73,6 +74,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
@@ -88,6 +90,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import androidx.tv.material3.Border as TvBorder
+import androidx.tv.material3.Button as TvButton
+import androidx.tv.material3.ButtonDefaults as TvButtonDefaults
+import androidx.tv.material3.IconButton as TvIconButton
+import androidx.tv.material3.ListItem as TvListItem
+import androidx.tv.material3.ListItemDefaults as TvListItemDefaults
+import androidx.tv.material3.MaterialTheme as TvMaterialTheme
 import java.io.File
 import java.util.Date
 import java.util.UUID
@@ -163,26 +172,52 @@ private fun HistoryList(entries: List<HistoryEntry>?, health: HistoryHealth, act
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.history_title)) },
+                modifier = if (isTv) Modifier.padding(start = 48.dp, end = 48.dp, top = 27.dp) else Modifier,
                 navigationIcon = {
-                    IconButton(onClick = actions.close) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.history_done))
+                    if (isTv) {
+                        TvIconButton(onClick = actions.close) {
+                            BridgeTvContentColor {
+                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.history_done))
+                            }
+                        }
+                    } else {
+                        IconButton(onClick = actions.close) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.history_done))
+                        }
                     }
                 },
                 actions = {
                     if (!entries.isNullOrEmpty()) {
                         // TV has no share sheet to hand a file to.
-                        if (!isTv) {
+                        if (isTv) {
+                            TvButton(
+                                onClick = { confirmingClearAll = true },
+                                colors = TvButtonDefaults.colors(
+                                    containerColor = Color.Transparent,
+                                    contentColor = TvMaterialTheme.colorScheme.primary,
+                                    focusedContainerColor = TvMaterialTheme.colorScheme.primaryContainer,
+                                    focusedContentColor = TvMaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                border = TvButtonDefaults.border(
+                                    focusedBorder = TvBorder(BorderStroke(3.dp, TvMaterialTheme.colorScheme.primary))
+                                )
+                            ) { BridgeTvContentColor { Text(stringResource(R.string.history_clear_all)) } }
+                        } else {
                             IconButton(onClick = { scope.launch { shareCsv(context, entries, HistoryCsv.HISTORY_FILE_NAME) } }) {
                                 Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.history_export))
                             }
+                            TextButton(onClick = { confirmingClearAll = true }) { Text(stringResource(R.string.history_clear_all)) }
                         }
-                        TextButton(onClick = { confirmingClearAll = true }) { Text(stringResource(R.string.history_clear_all)) }
                     }
                 }
             )
         }
     ) { padding ->
-        val outer = if (isTv) PaddingValues(horizontal = 48.dp, vertical = 12.dp) else PaddingValues(horizontal = 0.dp)
+        val outer = if (isTv) {
+            PaddingValues(start = 48.dp, end = 48.dp, top = 0.dp, bottom = 27.dp)
+        } else {
+            PaddingValues(horizontal = 0.dp)
+        }
         val healthText = healthMessage(health)
         // TV: start on the newest result, and land there again after a delete
         // removes the row that had focus. Waits a frame so the row exists.
@@ -284,6 +319,70 @@ private fun HistoryRow(entry: HistoryEntry, onOpen: () -> Unit, onDelete: () -> 
     val isTv = LocalIsTv.current
     var menuOpen by remember { mutableStateOf(false) }
     val deleteLabel = stringResource(R.string.history_delete)
+    val overline: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(connectionIcon(entry.connectionType), contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(entry.connectionType.label(), fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            Text(formatDate(LocalContext.current, entry.dateMillis))
+        }
+    }
+    val headline: @Composable () -> Unit = {
+        // Side by side when they fit, wrapped at large text sizes.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Metric(Icons.Outlined.ArrowCircleDown, stringResource(R.string.hero_download), SpeedFormat.text(entry.downloadMbps))
+            Metric(Icons.Outlined.ArrowCircleUp, stringResource(R.string.hero_upload), SpeedFormat.text(entry.uploadMbps))
+            Metric(Icons.Outlined.Timer, stringResource(R.string.chip_latency), SpeedFormat.milliseconds(entry.pingMs))
+            entry.jitterMs?.let { Metric(Icons.Outlined.GraphicEq, stringResource(R.string.chip_jitter), SpeedFormat.milliseconds(it, 1)) }
+        }
+    }
+    val supporting: (@Composable () -> Unit)? = entry.ispName?.takeIf { it.isNotEmpty() }?.let { isp -> { Text(isp) } }
+    val rowSemantics = Modifier.semantics(mergeDescendants = true) {
+        customActions = listOf(
+            CustomAccessibilityAction(deleteLabel) {
+                onDelete()
+                true
+            }
+        )
+    }
+    val deleteMenu: @Composable () -> Unit = {
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(deleteLabel) },
+                leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                onClick = {
+                    menuOpen = false
+                    onDelete()
+                }
+            )
+        }
+    }
+    if (isTv) {
+        Box {
+            TvListItem(
+                selected = false,
+                onClick = onOpen,
+                onLongClick = { menuOpen = true },
+                modifier = modifier.then(rowSemantics),
+                colors = TvListItemDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = TvMaterialTheme.colorScheme.onSurface,
+                    focusedContentColor = TvMaterialTheme.colorScheme.onSurface
+                ),
+                border = TvListItemDefaults.border(
+                    focusedBorder = TvBorder(BorderStroke(3.dp, TvMaterialTheme.colorScheme.primary))
+                ),
+                scale = TvListItemDefaults.scale(focusedScale = 1.02f),
+                overlineContent = { BridgeTvContentColor(overline) },
+                headlineContent = { BridgeTvContentColor(headline) },
+                supportingContent = supporting?.let { slot -> { BridgeTvContentColor(slot) } }
+            )
+            deleteMenu()
+        }
+        return
+    }
     val row: @Composable () -> Unit = {
         Box {
             ListItem(
@@ -297,50 +396,14 @@ private fun HistoryRow(entry: HistoryEntry, onOpen: () -> Unit, onDelete: () -> 
                             }
                         }
                     }
-                    .semantics(mergeDescendants = true) {
-                        customActions = listOf(
-                            CustomAccessibilityAction(deleteLabel) {
-                                onDelete()
-                                true
-                            }
-                        )
-                    },
+                    .then(rowSemantics),
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-                overlineContent = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(connectionIcon(entry.connectionType), contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(entry.connectionType.label(), fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.weight(1f))
-                        Text(formatDate(LocalContext.current, entry.dateMillis))
-                    }
-                },
-                headlineContent = {
-                    // Side by side when they fit, wrapped at large text sizes.
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Metric(Icons.Outlined.ArrowCircleDown, stringResource(R.string.hero_download), SpeedFormat.text(entry.downloadMbps))
-                        Metric(Icons.Outlined.ArrowCircleUp, stringResource(R.string.hero_upload), SpeedFormat.text(entry.uploadMbps))
-                        Metric(Icons.Outlined.Timer, stringResource(R.string.chip_latency), SpeedFormat.milliseconds(entry.pingMs))
-                        entry.jitterMs?.let { Metric(Icons.Outlined.GraphicEq, stringResource(R.string.chip_jitter), SpeedFormat.milliseconds(it, 1)) }
-                    }
-                },
-                supportingContent = entry.ispName?.takeIf { it.isNotEmpty() }?.let { isp -> { Text(isp) } }
+                overlineContent = overline,
+                headlineContent = headline,
+                supportingContent = supporting
             )
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text(deleteLabel) },
-                    leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
-                    onClick = {
-                        menuOpen = false
-                        onDelete()
-                    }
-                )
-            }
+            deleteMenu()
         }
-    }
-    if (isTv) {
-        row()
-        return
     }
     val dismissState = rememberSwipeToDismissBoxState()
     SwipeToDismissBox(
@@ -407,9 +470,16 @@ private fun HistoryDetail(entry: HistoryEntry, onBack: () -> Unit, showBack: Boo
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.history_result)) },
+                modifier = if (isTv) Modifier.padding(start = 48.dp, end = 48.dp, top = 27.dp) else Modifier,
                 navigationIcon = {
                     if (showBack) {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.back)) }
+                        if (isTv) {
+                            TvIconButton(onClick = onBack) {
+                                BridgeTvContentColor { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.back)) }
+                            }
+                        } else {
+                            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.back)) }
+                        }
                     }
                 },
                 actions = {
@@ -422,8 +492,13 @@ private fun HistoryDetail(entry: HistoryEntry, onBack: () -> Unit, showBack: Boo
             )
         }
     ) { padding ->
+        val bodyPadding = if (isTv) {
+            PaddingValues(start = 48.dp, end = 48.dp, top = 0.dp, bottom = 27.dp)
+        } else {
+            PaddingValues(16.dp)
+        }
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bodyPadding),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             SpeedCard {
