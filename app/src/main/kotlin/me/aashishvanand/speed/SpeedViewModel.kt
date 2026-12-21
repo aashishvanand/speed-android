@@ -37,7 +37,8 @@ class SpeedViewModel(
     private val settingsRepository: SettingsRepository,
     private val history: Deferred<HistoryStore>,
     private val demoScene: DemoScene?,
-    isTv: Boolean
+    isTv: Boolean,
+    private val autoStartCoordinator: AutoStartCoordinator = AutoStartCoordinator.Process
 ) : ViewModel() {
     private val runner = SpeedTestRunner(
         scope = viewModelScope,
@@ -67,6 +68,10 @@ class SpeedViewModel(
     /** A run cut short by the app going to the background, to pick back up on return. */
     private var resumeWhenActive = false
 
+    /** Whether this ViewModel currently holds [autoStartCoordinator]'s in-flight slot. */
+    @Volatile
+    private var autoRunActive = false
+
     val isDemo: Boolean get() = demoScene != null
 
     private val processObserver = object : DefaultLifecycleObserver {
@@ -88,23 +93,58 @@ class SpeedViewModel(
                 DemoData.history().forEach { store.record(it) }
             }
         } else {
+            releaseAutoRunWhenStopped()
             considerAutoStart()
             retryWhenBackOnline()
             saveFinishedRuns()
         }
     }
 
+    private fun releaseAutoRunWhenStopped() = viewModelScope.launch {
+        isRunning.collect { running ->
+            if (!running && autoRunActive) releaseAutoRun()
+        }
+    }
+
+    private fun releaseAutoRun() {
+        if (autoRunActive) {
+            autoRunActive = false
+            autoStartCoordinator.release()
+        }
+    }
+
     /**
      * Waits for the first real network state and the stored settings before
-     * deciding: until then the metered flags are placeholders. A full test can
-     * move hundreds of MB, so it only starts by itself on an unmetered network
-     * with Data Saver off; otherwise it waits for a tap.
+     * deciding: until then the metered flags are placeholders. Automatic runs
+     * are opt-in, limited to unmetered networks with Data Saver off, and
+     * gated by [autoStartCoordinator] (single active run plus cooldown) so
+     * repeated explicit launches cannot repeatedly consume data.
      */
     private fun considerAutoStart() = viewModelScope.launch {
         val net = connectivity.first { it.hasResolvedNetwork }
         val prefs = settingsRepository.settings.first()
-        if (state.value.phase == TestPhase.Idle && prefs.startsAutomatically && net.allowsAutomaticTest) runner.start()
+        if (state.value.phase == TestPhase.Idle && prefs.startsAutomatically && net.allowsAutomaticTest) {
+            startAutomatically(prefs.lastAutoStartEpochMs)
+        }
         _didConsiderAutoStart.value = true
+    }
+
+    private suspend fun startAutomatically(lastPersistedEpochMs: Long) {
+        val startedAt = autoStartCoordinator.tryAcquire(lastPersistedEpochMs) ?: return
+        autoRunActive = true
+        var started = false
+        try {
+            settingsRepository.recordAutoStart(startedAt)
+            if (state.value.phase == TestPhase.Idle &&
+                settingsRepository.settings.first().startsAutomatically &&
+                connectivity.value.allowsAutomaticTest
+            ) {
+                runner.start()
+                started = true
+            }
+        } finally {
+            if (!started) releaseAutoRun()
+        }
     }
 
     /**
@@ -120,7 +160,8 @@ class SpeedViewModel(
             wasOnline = net.isOnline
             val phase = state.value.phase
             if (cameBack && phase is TestPhase.Failed && phase.failure.allowsAutomaticRetry &&
-                settings.value.startsAutomatically && net.allowsAutomaticTest
+                settings.value.startsAutomatically && net.allowsAutomaticTest &&
+                !autoStartCoordinator.isInFlight
             ) {
                 runner.start()
             }
@@ -194,10 +235,15 @@ class SpeedViewModel(
     private fun onForegrounded() {
         if (!resumeWhenActive) return
         resumeWhenActive = false
-        if (settings.value.startsAutomatically && connectivity.value.allowsAutomaticTest) runner.start()
+        if (settings.value.startsAutomatically && connectivity.value.allowsAutomaticTest &&
+            !autoStartCoordinator.isInFlight
+        ) {
+            runner.start()
+        }
     }
 
     override fun onCleared() {
+        releaseAutoRun()
         ProcessLifecycleOwner.get().lifecycle.removeObserver(processObserver)
     }
 }
