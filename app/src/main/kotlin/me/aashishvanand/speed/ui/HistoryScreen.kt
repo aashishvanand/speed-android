@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -199,7 +200,10 @@ private fun HistoryList(entries: List<HistoryEntry>?, health: HistoryHealth, act
                                     focusedContentColor = TvMaterialTheme.colorScheme.onPrimaryContainer
                                 ),
                                 border = TvButtonDefaults.border(
-                                    focusedBorder = TvBorder(BorderStroke(3.dp, TvMaterialTheme.colorScheme.primary))
+                                    focusedBorder = TvBorder(
+                                        BorderStroke(3.dp, TvMaterialTheme.colorScheme.primary),
+                                        shape = CircleShape
+                                    )
                                 )
                             ) { BridgeTvContentColor { Text(stringResource(R.string.history_clear_all)) } }
                         } else {
@@ -372,7 +376,10 @@ private fun HistoryRow(entry: HistoryEntry, onOpen: () -> Unit, onDelete: () -> 
                     focusedContentColor = TvMaterialTheme.colorScheme.onSurface
                 ),
                 border = TvListItemDefaults.border(
-                    focusedBorder = TvBorder(BorderStroke(3.dp, TvMaterialTheme.colorScheme.primary))
+                    focusedBorder = TvBorder(
+                        BorderStroke(3.dp, TvMaterialTheme.colorScheme.primary),
+                        shape = RoundedCornerShape(8.dp)
+                    )
                 ),
                 scale = TvListItemDefaults.scale(focusedScale = 1.02f),
                 overlineContent = { BridgeTvContentColor(overline) },

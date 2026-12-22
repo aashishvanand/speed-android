@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.History
@@ -493,8 +494,12 @@ private fun ActionButton(
                 )
             },
             border = TvButtonDefaults.border(
-                border = if (running) TvBorder(BorderStroke(1.dp, TvMaterialTheme.colorScheme.border)) else TvBorder.None,
-                focusedBorder = TvBorder(BorderStroke(3.dp, onSurface))
+                border = if (running) {
+                    TvBorder(BorderStroke(1.dp, TvMaterialTheme.colorScheme.border), shape = CircleShape)
+                } else {
+                    TvBorder.None
+                },
+                focusedBorder = TvBorder(BorderStroke(3.dp, onSurface), shape = CircleShape)
             ),
             scale = TvButtonDefaults.scale(focusedScale = 1.03f)
         ) {

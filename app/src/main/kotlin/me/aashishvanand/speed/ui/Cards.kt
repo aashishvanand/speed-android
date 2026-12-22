@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -540,7 +541,10 @@ private fun IpRow(ip: String) {
                     focusedContentColor = TvMaterialTheme.colorScheme.onPrimaryContainer
                 ),
                 border = TvButtonDefaults.border(
-                    focusedBorder = TvBorder(BorderStroke(3.dp, TvMaterialTheme.colorScheme.primary))
+                    focusedBorder = TvBorder(
+                        BorderStroke(3.dp, TvMaterialTheme.colorScheme.primary),
+                        shape = CircleShape
+                    )
                 ),
                 scale = TvButtonDefaults.scale(focusedScale = 1.05f),
                 modifier = Modifier
