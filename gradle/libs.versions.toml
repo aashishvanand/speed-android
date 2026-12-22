@@ -26,7 +26,7 @@ ktlint = "1.8.0"
 roborazzi = "1.81.0"
 windowTesting = "1.5.1"
 desugarJdkLibs = "2.1.5"
-mapsCompose = "9.0.1"
+mapsCompose = "10.0.0"
 playServicesMaps = "20.1.0"
 
 [libraries]
