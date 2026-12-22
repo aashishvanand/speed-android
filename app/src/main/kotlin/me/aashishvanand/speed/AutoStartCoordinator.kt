@@ -22,13 +22,17 @@ class AutoStartCoordinator(
         get() = synchronized(this) { inFlight }
 
     /**
-     * Attempts to claim permission for a launch-time automatic run.
+     * Attempts to reserve the in-flight slot for a launch-time automatic run.
      *
      * Returns the current epoch timestamp and marks a run as active only when
      * no automatic run is already in flight and [cooldownMs] has elapsed since
-     * the later of [lastPersistedEpochMs] and this process's last attempt.
-     * If the system clock moved backwards, the cooldown does not block
-     * indefinitely. Call [release] once the run ends or is cancelled.
+     * the later of [lastPersistedEpochMs] and this process's last committed
+     * attempt. If the system clock moved backwards, the cooldown does not block
+     * indefinitely.
+     *
+     * The reservation itself does not start a cooldown: call [commit] once the
+     * run is actually accepted, or [release] if it is abandoned, so a rejected
+     * attempt cannot delay the next eligible launch.
      */
     fun tryAcquire(lastPersistedEpochMs: Long): Long? = synchronized(this) {
         if (inFlight) return null
@@ -36,8 +40,12 @@ class AutoStartCoordinator(
         val last = maxOf(lastPersistedEpochMs, lastAttemptEpochMs)
         if (last > 0L && now >= last && now - last < cooldownMs) return null
         inFlight = true
-        lastAttemptEpochMs = now
         now
+    }
+
+    /** Records an accepted run so [tryAcquire] enforces the cooldown from it. */
+    fun commit(startedAt: Long) = synchronized(this) {
+        if (inFlight) lastAttemptEpochMs = startedAt
     }
 
     /** Releases the in-flight slot acquired by [tryAcquire]. */

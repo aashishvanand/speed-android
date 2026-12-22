@@ -5,6 +5,8 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -72,6 +74,10 @@ class SpeedViewModel(
     @Volatile
     private var autoRunActive = false
 
+    /** A recovery event seen while an automatic run still held the slot. */
+    @Volatile
+    private var retryPending = false
+
     val isDemo: Boolean get() = demoScene != null
 
     private val processObserver = object : DefaultLifecycleObserver {
@@ -111,6 +117,9 @@ class SpeedViewModel(
             autoRunActive = false
             autoStartCoordinator.release()
         }
+        // A recovery event may have arrived while the slot was still held;
+        // retry now instead of waiting for the network to toggle again.
+        if (retryPending) retryAfterRecovery()
     }
 
     /**
@@ -121,12 +130,20 @@ class SpeedViewModel(
      * repeated explicit launches cannot repeatedly consume data.
      */
     private fun considerAutoStart() = viewModelScope.launch {
-        val net = connectivity.first { it.hasResolvedNetwork }
-        val prefs = settingsRepository.settings.first()
-        if (state.value.phase == TestPhase.Idle && prefs.startsAutomatically && net.allowsAutomaticTest) {
-            startAutomatically(prefs.lastAutoStartEpochMs)
+        try {
+            val net = connectivity.first { it.hasResolvedNetwork }
+            val prefs = settingsRepository.settings.first()
+            if (state.value.phase == TestPhase.Idle && prefs.startsAutomatically && net.allowsAutomaticTest) {
+                startAutomatically(prefs.lastAutoStartEpochMs)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A DataStore read failure must not crash the app or leave the
+            // launch decision pending; a manual tap can still start a test.
+        } finally {
+            _didConsiderAutoStart.value = true
         }
-        _didConsiderAutoStart.value = true
     }
 
     private suspend fun startAutomatically(lastPersistedEpochMs: Long) {
@@ -134,16 +151,44 @@ class SpeedViewModel(
         autoRunActive = true
         var started = false
         try {
-            settingsRepository.recordAutoStart(startedAt)
-            if (state.value.phase == TestPhase.Idle &&
-                settingsRepository.settings.first().startsAutomatically &&
-                connectivity.value.allowsAutomaticTest
-            ) {
-                runner.start()
-                started = true
+            // Read the settings before the gates: this read can suspend on a
+            // cold DataStore cache, and a user tap during that suspension must
+            // be seen by the phase check below.
+            if (!canStartAutomatically(settingsRepository.settings.first())) return
+            try {
+                settingsRepository.recordAutoStart(startedAt)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                // Without the persisted timestamp a process restart could run
+                // again inside the cooldown, so skip the run.
+                return
             }
+            // Recheck after the write: a manual run may have started while it
+            // suspended.
+            if (!canStartAutomatically(settingsRepository.settings.first())) {
+                rollBackAutoStart(lastPersistedEpochMs)
+                return
+            }
+            autoStartCoordinator.commit(startedAt)
+            runner.start()
+            started = true
         } finally {
             if (!started) releaseAutoRun()
+        }
+    }
+
+    private fun canStartAutomatically(prefs: AppSettings): Boolean =
+        autoRunActive && state.value.phase == TestPhase.Idle &&
+            prefs.startsAutomatically && connectivity.value.allowsAutomaticTest
+
+    private suspend fun rollBackAutoStart(previousEpochMs: Long) {
+        try {
+            settingsRepository.recordAutoStart(previousEpochMs)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            // Keep the conservative cooldown if the rollback cannot be written.
         }
     }
 
@@ -158,14 +203,27 @@ class SpeedViewModel(
         connectivity.collect { net ->
             val cameBack = net.isOnline && !wasOnline
             wasOnline = net.isOnline
-            val phase = state.value.phase
-            if (cameBack && phase is TestPhase.Failed && phase.failure.allowsAutomaticRetry &&
-                settings.value.startsAutomatically && net.allowsAutomaticTest &&
-                !autoStartCoordinator.isInFlight
-            ) {
-                runner.start()
-            }
+            if (cameBack) retryAfterRecovery()
         }
+    }
+
+    private fun retryAfterRecovery() {
+        val phase = state.value.phase
+        if (phase !is TestPhase.Failed || !phase.failure.allowsAutomaticRetry ||
+            !settings.value.startsAutomatically || !connectivity.value.allowsAutomaticTest
+        ) {
+            retryPending = false
+            return
+        }
+        if (autoStartCoordinator.isInFlight) {
+            // The phase is already Failed but the automatic run has not
+            // released its slot yet: remember the recovery and re-evaluate
+            // when it does, rather than dropping the retry.
+            retryPending = true
+            return
+        }
+        retryPending = false
+        runner.start()
     }
 
     private fun saveFinishedRuns() = viewModelScope.launch {
@@ -243,6 +301,7 @@ class SpeedViewModel(
     }
 
     override fun onCleared() {
+        retryPending = false
         releaseAutoRun()
         ProcessLifecycleOwner.get().lifecycle.removeObserver(processObserver)
     }
