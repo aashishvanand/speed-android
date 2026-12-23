@@ -6,10 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -42,7 +39,6 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.WifiOff
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +69,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.os.ConfigurationCompat
+import androidx.tv.material3.Border as TvBorder
+import androidx.tv.material3.Button as TvButton
+import androidx.tv.material3.ButtonDefaults as TvButtonDefaults
+import androidx.tv.material3.ClickableSurfaceDefaults as TvClickableSurfaceDefaults
+import androidx.tv.material3.MaterialTheme as TvMaterialTheme
+import androidx.tv.material3.Surface as TvSurface
+import androidx.tv.material3.SurfaceDefaults as TvSurfaceDefaults
 import com.google.android.gms.maps.model.LatLng
 import java.util.Locale
 import me.aashishvanand.speed.R
@@ -89,10 +92,11 @@ import me.aashishvanand.speed.engine.TestResult
 private const val PENDING = "—"
 
 /**
- * The shared card container. On TV every card is focusable with a visible
- * focus ring, so D-pad focus can scroll to the cards below the fold. A card
- * holding its own button passes `focusable = false`: the button is the stop,
- * since D-pad focus never moves from a card into a control inside it.
+ * The shared card container. On TV every card uses Compose for TV `Surface`
+ * with a visible focus border and subtle scale, so D-pad focus can scroll to
+ * cards below the fold. A card holding its own button passes
+ * `focusable = false`: the button is the stop, since D-pad focus never moves
+ * from a card into a control inside it.
  */
 @Composable
 fun SpeedCard(
@@ -102,16 +106,48 @@ fun SpeedCard(
     content: @Composable () -> Unit
 ) {
     val isTv = LocalIsTv.current
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val ring = if (isTv && focusable) Modifier.focusable(interactionSource = interaction) else Modifier
+    val container = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+    if (isTv) {
+        if (focusable) {
+            TvSurface(
+                onClick = {},
+                modifier = modifier.fillMaxWidth(),
+                shape = TvClickableSurfaceDefaults.shape(shape = shape),
+                colors = TvClickableSurfaceDefaults.colors(
+                    containerColor = container,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    pressedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = TvMaterialTheme.colorScheme.onSurface,
+                    focusedContentColor = TvMaterialTheme.colorScheme.onSurface
+                ),
+                border = TvClickableSurfaceDefaults.border(
+                    focusedBorder = TvBorder(
+                        border = BorderStroke(3.dp, TvMaterialTheme.colorScheme.primary),
+                        shape = shape
+                    )
+                ),
+                scale = TvClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+                tonalElevation = 1.dp,
+                content = { Box(Modifier.fillMaxWidth()) { BridgeTvContentColor(content) } }
+            )
+        } else {
+            TvSurface(
+                modifier = modifier.fillMaxWidth(),
+                shape = shape,
+                colors = TvSurfaceDefaults.colors(
+                    containerColor = container,
+                    contentColor = TvMaterialTheme.colorScheme.onSurface
+                ),
+                tonalElevation = 1.dp,
+                content = { Box(Modifier.fillMaxWidth()) { BridgeTvContentColor(content) } }
+            )
+        }
+        return
+    }
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(ring)
-            .then(if (focused) Modifier.border(BorderStroke(3.dp, MaterialTheme.colorScheme.primary), shape) else Modifier),
+        modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+        color = container,
         tonalElevation = 1.dp,
         content = content
     )
@@ -198,7 +234,7 @@ fun HeroCard(state: RunnerState, modifier: Modifier = Modifier) {
         },
         shape = RoundedCornerShape(32.dp)
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             ThroughputGraph(
                 samples = samples,
                 color = if (phase == TestPhase.Upload) UploadPurple else DownloadBlue,
@@ -338,7 +374,7 @@ private fun StatChip(icon: ImageVector, label: String, value: String, modifier: 
         },
         shape = RoundedCornerShape(20.dp)
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (samples.isNotEmpty()) ThroughputGraph(samples, UploadPurple, Modifier.matchParentSize().alpha(0.45f), faded = true)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -378,7 +414,7 @@ fun FailureCard(failure: TestFailure, modifier: Modifier = Modifier) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(vertical = 40.dp, horizontal = 24.dp)
+            modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 24.dp)
         ) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(52.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(failure.title(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -494,18 +530,38 @@ private fun IpRow(ip: String) {
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f).clearAndSetSemantics { }
         )
-        // The same ring as a focused card, so it reads from across the room.
-        val interaction = remember { MutableInteractionSource() }
-        val focused by interaction.collectIsFocusedAsState()
-        TextButton(
-            onClick = { revealed = !revealed },
-            interactionSource = interaction,
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .then(if (focused) Modifier.border(BorderStroke(3.dp, MaterialTheme.colorScheme.primary), ButtonDefaults.textShape) else Modifier)
-                .semantics { contentDescription = "$label, $spoken. $hint" }
-        ) {
-            Text(if (revealed) ip else stringResource(R.string.server_ip_show))
+        val a11yDescription = "$label, $spoken. $hint"
+        if (LocalIsTv.current) {
+            TvButton(
+                onClick = { revealed = !revealed },
+                colors = TvButtonDefaults.colors(
+                    containerColor = Color.Transparent,
+                    contentColor = TvMaterialTheme.colorScheme.primary,
+                    focusedContainerColor = TvMaterialTheme.colorScheme.primaryContainer,
+                    focusedContentColor = TvMaterialTheme.colorScheme.onPrimaryContainer
+                ),
+                border = TvButtonDefaults.border(
+                    focusedBorder = TvBorder(
+                        BorderStroke(3.dp, TvMaterialTheme.colorScheme.primary),
+                        shape = CircleShape
+                    )
+                ),
+                scale = TvButtonDefaults.scale(focusedScale = 1.05f),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .semantics { contentDescription = a11yDescription }
+            ) {
+                BridgeTvContentColor { Text(if (revealed) ip else stringResource(R.string.server_ip_show)) }
+            }
+        } else {
+            TextButton(
+                onClick = { revealed = !revealed },
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .semantics { contentDescription = a11yDescription }
+            ) {
+                Text(if (revealed) ip else stringResource(R.string.server_ip_show))
+            }
         }
     }
 }

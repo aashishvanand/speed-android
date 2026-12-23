@@ -9,9 +9,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,9 +26,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.History
@@ -47,7 +46,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,6 +67,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -89,6 +88,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.tv.material3.Border as TvBorder
+import androidx.tv.material3.Button as TvButton
+import androidx.tv.material3.ButtonDefaults as TvButtonDefaults
+import androidx.tv.material3.IconButton as TvIconButton
+import androidx.tv.material3.MaterialTheme as TvMaterialTheme
 import kotlinx.coroutines.delay
 import me.aashishvanand.speed.R
 import me.aashishvanand.speed.data.AppSettings
@@ -153,9 +157,9 @@ fun SpeedTestScreen(
         topBar = {
             TopAppBar(
                 title = {},
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 actions = { TopActions(model.settings, actions) },
-                modifier = if (isTv) Modifier.padding(horizontal = 32.dp) else Modifier
+                modifier = if (isTv) Modifier.padding(start = 48.dp, end = 48.dp, top = 27.dp) else Modifier
             )
         }
     ) { padding ->
@@ -233,12 +237,25 @@ private fun TopActions(settings: AppSettings, actions: SpeedScreenActions) {
     val isTv = LocalIsTv.current
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
-    IconButton(onClick = actions.openHistory) {
-        Icon(Icons.Outlined.History, contentDescription = stringResource(R.string.action_history))
+    if (isTv) {
+        TvIconButton(onClick = actions.openHistory) {
+            BridgeTvContentColor { Icon(Icons.Outlined.History, contentDescription = stringResource(R.string.action_history)) }
+        }
+        Spacer(Modifier.width(12.dp))
+    } else {
+        IconButton(onClick = actions.openHistory) {
+            Icon(Icons.Outlined.History, contentDescription = stringResource(R.string.action_history))
+        }
     }
     Box {
-        IconButton(onClick = { menuOpen = true }) {
-            Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.action_options))
+        if (isTv) {
+            TvIconButton(onClick = { menuOpen = true }) {
+                BridgeTvContentColor { Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.action_options)) }
+            }
+        } else {
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.action_options))
+            }
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             DropdownMenuItem(
@@ -321,8 +338,12 @@ private fun ScreenBody(
         if (openScrolledToDetails && detailsScroll.maxValue > 0) detailsScroll.scrollTo(detailsScroll.maxValue)
     }
     val isTv = LocalIsTv.current
-    // Overscan-safe margins on TV.
-    val outer = if (isTv) PaddingValues(horizontal = 48.dp, vertical = 27.dp) else PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+    // Overscan-safe margins on TV (TopAppBar already applies top = 27.dp).
+    val outer = if (isTv) {
+        PaddingValues(start = 48.dp, end = 48.dp, top = 0.dp, bottom = 27.dp)
+    } else {
+        PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+    }
     val state = model.state
     val result = state.result
     val showMap = !isTv
@@ -341,20 +362,22 @@ private fun ScreenBody(
         }
 
         is ScreenLayout.TwoColumn -> {
+            // Room inside each scroll for the TV focus ring and scale, which it would clip.
+            val focusRoom = PaddingValues(vertical = if (isTv) 6.dp else 0.dp)
             Row(
                 Modifier.fillMaxSize().padding(outer),
                 horizontalArrangement = Arrangement.spacedBy(layout.gap, Alignment.CenterHorizontally)
             ) {
                 // Each column scrolls on its own, so neither stretches to the other's height.
                 Column(
-                    Modifier.weight(1f).widthIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                    Modifier.weight(1f).widthIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(focusRoom),
                     // Tighter on TV so the main button fits on a 1080p screen.
                     verticalArrangement = Arrangement.spacedBy(if (isTv) 14.dp else 24.dp)
                 ) {
                     PrimaryColumn(model, actions, startFocus, buttonFocus, showChips = false)
                 }
                 Column(
-                    Modifier.weight(1f).widthIn(max = 560.dp).verticalScroll(detailsScroll),
+                    Modifier.weight(1f).widthIn(max = 560.dp).verticalScroll(detailsScroll).padding(focusRoom),
                     verticalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
                     if (state.isRunning || state.phase == TestPhase.Finished) StatChips(state)
@@ -438,15 +461,6 @@ private fun ActionButton(
         .heightIn(min = 52.dp)
         .focusRequester(focus)
         .onFocusChanged { focusFlag.focused = it.isFocused }
-    // TV: the same 3 dp ring the cards use. Button's own focus overlay is a
-    // faint tint, unreadable from across a room (notably on outlined Cancel).
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val ring = if (LocalIsTv.current && focused) {
-        Modifier.border(BorderStroke(3.dp, MaterialTheme.colorScheme.onSurface), ButtonDefaults.shape)
-    } else {
-        Modifier
-    }
     val running = state.isRunning
     val title = stringResource(
         when {
@@ -459,10 +473,47 @@ private fun ActionButton(
     // One button that restyles itself, not a Button swapped for an
     // OutlinedButton: swapping destroys the focused node, and on a TV focus
     // then fell to History, so OK during an auto-started run opened History.
+    if (LocalIsTv.current) {
+        val primary = TvMaterialTheme.colorScheme.primary
+        val onPrimary = TvMaterialTheme.colorScheme.onPrimary
+        val onSurface = TvMaterialTheme.colorScheme.onSurface
+        TvButton(
+            onClick = if (running) actions.cancel else actions.requestStart,
+            modifier = buttonModifier,
+            colors = if (running) {
+                TvButtonDefaults.colors(
+                    containerColor = Color.Transparent,
+                    contentColor = primary,
+                    focusedContainerColor = primary.copy(alpha = 0.16f),
+                    focusedContentColor = onSurface
+                )
+            } else {
+                TvButtonDefaults.colors(
+                    containerColor = primary,
+                    contentColor = onPrimary,
+                    focusedContainerColor = primary,
+                    focusedContentColor = onPrimary
+                )
+            },
+            border = TvButtonDefaults.border(
+                border = if (running) {
+                    TvBorder(BorderStroke(1.dp, TvMaterialTheme.colorScheme.border), shape = CircleShape)
+                } else {
+                    TvBorder.None
+                },
+                focusedBorder = TvBorder(BorderStroke(3.dp, onSurface), shape = CircleShape)
+            ),
+            scale = TvButtonDefaults.scale(focusedScale = 1.03f)
+        ) {
+            BridgeTvContentColor {
+                Text(title, style = TvMaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+            }
+        }
+        return
+    }
     Button(
         onClick = if (running) actions.cancel else actions.requestStart,
-        modifier = buttonModifier.then(ring),
-        interactionSource = interaction,
+        modifier = buttonModifier,
         colors = if (running) ButtonDefaults.outlinedButtonColors() else ButtonDefaults.buttonColors(),
         elevation = if (running) null else ButtonDefaults.buttonElevation(),
         border = if (running) ButtonDefaults.outlinedButtonBorder(enabled = true) else null

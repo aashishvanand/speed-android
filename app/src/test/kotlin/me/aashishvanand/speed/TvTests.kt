@@ -14,7 +14,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.withKeyDown
 import me.aashishvanand.speed.data.AppSettings
 import me.aashishvanand.speed.data.ConnectivityState
@@ -120,5 +122,14 @@ class TvTests {
             .performKeyInput { pressKey(Key.DirectionCenter) }
         compose.waitForIdle()
         assertEquals(listOf(entries.first()), deleted)
+    }
+
+    @Test fun rightClickingAHistoryRowOffersDelete() {
+        val entries = DemoData.history().mapIndexed { i, e -> e.copy(id = i + 1L) }
+        tv { HistoryScreen(entries, HistoryHealth(), HistoryActions({}, {}, {})) }
+
+        compose.onNode(isFocused()).performMouseInput { rightClick() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Delete").assertIsDisplayed()
     }
 }
