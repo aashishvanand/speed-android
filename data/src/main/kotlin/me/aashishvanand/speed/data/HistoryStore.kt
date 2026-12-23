@@ -141,6 +141,7 @@ class HistoryStore private constructor(
         private fun tryOpen(context: Context, fileName: String, reset: AtomicBoolean): HistoryDatabase? {
             val db = Room.databaseBuilder(context, HistoryDatabase::class.java, fileName)
                 .openHelperFactory(MoveAsideOnCorruptionFactory { reset.set(true) })
+                .addMigrations(HistoryDatabase.MIGRATION_1_2)
                 .build()
             return try {
                 // Room opens lazily; force it now so a broken file is found here.

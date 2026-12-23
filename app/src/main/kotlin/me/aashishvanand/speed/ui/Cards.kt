@@ -489,7 +489,7 @@ fun ServerCard(meta: NetworkMeta, showMap: Boolean) {
                 )
             }
         }
-        InfoRow(stringResource(R.string.server_server), serverLocationText(meta))
+        InfoRow(stringResource(R.string.server_server), dataCenterText(meta.city, meta.colo).orEmpty())
         clientAreaText(meta)?.let { area ->
             HorizontalDivider()
             InfoRow(stringResource(R.string.server_your_area), stringResource(R.string.server_your_area_value, area))
@@ -579,10 +579,8 @@ private fun clientAreaText(meta: NetworkMeta): String? =
         .joinToString(", ")
         .ifEmpty { null }
 
-private fun serverLocationText(meta: NetworkMeta): String = when {
-    meta.city != null && meta.colo != null -> "${meta.city} (${meta.colo})"
-    else -> meta.city ?: meta.colo ?: ""
-}
+/** "San Jose (SJC)", whichever half is known, or null for neither. */
+internal fun dataCenterText(city: String?, colo: String?): String? = if (city != null && colo != null) "$city ($colo)" else city ?: colo
 
 @Composable
 fun LatencyCard(result: TestResult) {

@@ -32,3 +32,6 @@
 - Tabletop posture splits exactly at the hinge (it was offset by the top bar).
 - An upload phase where the server refused every request now fails as "Test
   Refused" instead of occasionally finishing at 0 Mbps.
+- History keeps the full result: latency during download and upload, the
+  quality grades, the data center and the data used, with matching CSV columns
+  added at the end. Results saved by earlier builds show "Not measured".

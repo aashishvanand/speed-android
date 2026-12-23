@@ -173,13 +173,15 @@ data class TestResult(
      * hides the quality card rather than showing a grade we can't justify.
      */
     val quality: NetworkQuality? by lazy {
-        val loadedMedians = listOfNotNull(downloadLoadedLatency?.medianMs, uploadLoadedLatency?.medianMs)
-        val increase = loadedMedians.maxOrNull()?.let { maxOf(0.0, it - idleLatency.medianMs) }
         NetworkQuality.of(
             download = download.p90Mbps,
             latencyMs = idleLatency.medianMs,
             jitterMs = idleLatency.jitterMs,
-            loadedLatencyIncreaseMs = increase
+            loadedLatencyIncreaseMs = NetworkQuality.loadedLatencyIncrease(
+                idleLatency.medianMs,
+                downloadLoadedLatency?.medianMs,
+                uploadLoadedLatency?.medianMs
+            )
         )
     }
 }
