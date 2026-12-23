@@ -4,8 +4,7 @@ Everything Play Console asks for, adapted from
 `speed-ios/AppStore/README.md` to the Android app. Character limits are noted;
 every field below fits its limit.
 
-> **Before submitting:** the privacy policy and terms need their Android
-> section from issue #1/#20, and screenshots come from `scripts/take-screenshots.sh`
+> **Before submitting:** screenshots come from `scripts/take-screenshots.sh`
 > (issue #21).
 
 ## Store listing
@@ -77,9 +76,9 @@ First release.
 
 ## URLs
 
-Served by the `speed-ios-website` Cloudflare Worker, whose source is on the
-`website` branch (`npx cf deploy` from that branch to update). Issue #20 adds
-the Android section.
+Served by the `speed-ios-website` Cloudflare Worker, whose source is in the
+private `speed-website` repository. Merging `dev` into `prod` there publishes
+the site. The pages cover both the iOS and Android apps.
 
 | Field | URL |
 |---|---|
