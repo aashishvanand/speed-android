@@ -274,7 +274,11 @@ class SpeedTestRunner internal constructor(
             }
         } finally {
             // Teardown is housekeeping: it must never turn a finished run into a failure.
-            runCatching { client.shutdown() }
+            try {
+                client.shutdown()
+            } catch (_: Exception) {
+                // Already finished; nothing useful to report here.
+            }
         }
     }
 
