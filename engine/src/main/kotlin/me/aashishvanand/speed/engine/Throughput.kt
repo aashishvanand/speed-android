@@ -244,11 +244,11 @@ private suspend fun measureThroughput(
             val dt = offset - lastOffset
             if (dt <= 0) continue
             val delta = if (bytes >= lastBytes) bytes - lastBytes else 0
-            val mbps = if (meter != null) {
-                meter.tick(lastOffset, offset, writtenBytes = bytes, rejectedBytes = counter.rejectedBytes)
-            } else {
-                (delta * 8.0 / dt / 1_000_000.0).also { samples += ThroughputSample(lastOffset, offset, it) }
-            }
+            val writtenMbps = delta * 8.0 / dt / 1_000_000.0
+            samples += ThroughputSample(lastOffset, offset, writtenMbps)
+            val metered = meter?.tick(lastOffset, offset, writtenBytes = bytes, rejectedBytes = counter.rejectedBytes)
+            val useWritten = meter == null || (meter.neverMoved && bytes > 0 && offset > UploadMeter.MAX_CACHE_SECONDS)
+            val mbps = if (useWritten) writtenMbps else metered
             lastBytes = bytes
             lastOffset = offset
             // Loss detection always follows the workers' own count: on a dead
@@ -256,7 +256,7 @@ private suspend fun measureThroughput(
             if (delta > 0) lastProgressNanos = System.nanoTime()
             failure = connectionLoss(counter, lossWatch, movedBytes = delta > 0, lastProgressNanos)
             if (failure != null) break
-            if (mbps != null) onTick(mbps, meter?.bytes ?: bytes)
+            if (mbps != null) onTick(mbps, if (useWritten) bytes else meter.bytes)
         }
     } finally {
         workers.forEach { it.cancel() }
@@ -266,12 +266,14 @@ private suspend fun measureThroughput(
     val duration = if (lastOffset > 0) lastOffset else durationSeconds
     PhaseOutcome(
         summary = when {
-            meter == null -> summarize(counter.totalBytes, samples, duration)
+            // Bodies were written but the OS counter stood still throughout:
+            // it's broken, or the phase was shorter than its cache.
+            meter == null || (meter.neverMoved && counter.totalBytes > 0) -> summarize(counter.totalBytes, samples, duration)
 
             // No request body ever went out, so all the OS saw was handshakes.
             counter.totalBytes == 0L -> ThroughputSummary.ZERO.copy(durationSeconds = duration)
 
-            else -> meter.finish().let { summarize(meter.bytes, it, duration) }
+            else -> meter.finish(counter.totalBytes, counter.rejectedBytes).let { summarize(meter.bytes, it, duration) }
         },
         lastRejectedStatus = counter.lastRejectedStatus,
         acceptedRequests = counter.acceptedCount,
@@ -298,6 +300,12 @@ internal class UploadMeter private constructor(private val read: () -> Long?, pr
     /** Bytes sent since the phase began, less those of refused requests. */
     var bytes = 0L
         private set
+
+    /**
+     * The counter hasn't changed since the phase began. Even a stalled upload
+     * sends something first, so past the cache time this means it's unusable.
+     */
+    val neverMoved: Boolean get() = lastRaw == base
 
     /**
      * Records the tick from [start] to [end] and returns the speed to show for
@@ -327,16 +335,21 @@ internal class UploadMeter private constructor(private val read: () -> Long?, pr
      * Settles the ticks since the counter last moved. A short tail is only the
      * cache: its speed is unknown, so it gives no samples, and its bytes are
      * estimated at the last known speed. A longer one is a real stall.
+     *
+     * Takes the workers' final counts, since a refusal can arrive after the
+     * counter last moved, and the total never exceeds what was written.
      */
-    fun finish(): List<ThroughputSample> {
+    fun finish(writtenBytes: Long, rejectedBytes: Long): List<ThroughputSample> {
+        var tail = 0L
         if (held.isNotEmpty()) {
             if (heldSeconds() > MAX_CACHE_SECONDS) {
                 samples += held
             } else {
-                bytes += ((lastMbps ?: 0.0) * heldSeconds() * 1_000_000.0 / 8.0).toLong()
+                tail = ((lastMbps ?: 0.0) * heldSeconds() * 1_000_000.0 / 8.0).toLong()
             }
             held.clear()
         }
+        bytes = (lastRaw - base - rejectedBytes + tail).coerceIn(0L, maxOf(0L, writtenBytes))
         return samples
     }
 

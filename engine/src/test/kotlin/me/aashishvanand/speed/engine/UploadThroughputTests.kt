@@ -68,7 +68,7 @@ class UploadThroughputTests {
     @Test fun aCachedCounterDoesNotInflateP90() {
         for (cache in listOf(0.0, 1.0, 1.1)) {
             val (meter, shown) = meterOver(mbps = 20.0, cacheSeconds = cache)
-            val summary = summarize(meter.bytes, meter.finish(), 8.0)
+            val summary = summarize(meter.bytes, meter.finish(Long.MAX_VALUE, 0), 8.0)
             assertEquals("cache=$cache", 20.0, summary.p90Mbps, 0.1)
             assertEquals("cache=$cache", 20.0, summary.p25Mbps, 0.1)
             assertEquals("cache=$cache", 20.0, shown.filterNotNull().max(), 0.1)
@@ -79,7 +79,7 @@ class UploadThroughputTests {
     @Test fun aRealStallStillCountsAsZero() {
         val (meter, shown) = meterOver(mbps = 20.0, cacheSeconds = 1.0) { minOf(it, 4.0) }
         assertEquals(0.0, shown.last()!!, 0.0)
-        assertEquals(0.0, summarize(meter.bytes, meter.finish(), 8.0).p25Mbps, 0.0)
+        assertEquals(0.0, summarize(meter.bytes, meter.finish(Long.MAX_VALUE, 0), 8.0).p25Mbps, 0.0)
         assertEquals(10_000_000.0, meter.bytes.toDouble(), 100_000.0)
     }
 
@@ -97,6 +97,41 @@ class UploadThroughputTests {
         raw = 9_000_000
         assertEquals(8.0, meter.tick(0.0, 1.0, writtenBytes = 1_000_000, rejectedBytes = 0)!!, 1e-9)
         assertEquals(1_000_000L, meter.bytes)
+    }
+
+    @Test fun theEstimatedTailCannotExceedWhatWasWritten() {
+        var raw = 0L
+        val meter = UploadMeter.start { raw }!!
+        raw = 1_000_000
+        meter.tick(0.0, 1.0, writtenBytes = 1_000_000, rejectedBytes = 0)
+        meter.tick(1.0, 1.2, writtenBytes = 1_000_000, rejectedBytes = 0)
+        meter.finish(writtenBytes = 1_000_000, rejectedBytes = 0)
+        assertEquals(1_000_000L, meter.bytes)
+    }
+
+    @Test fun aRefusalAfterTheLastRefreshIsTakenOff() {
+        var raw = 0L
+        val meter = UploadMeter.start { raw }!!
+        raw = 2_000_000
+        meter.tick(0.0, 1.0, writtenBytes = 5_000_000, rejectedBytes = 0)
+        meter.finish(writtenBytes = 4_000_000, rejectedBytes = 1_000_000)
+        assertEquals(1_000_000L, meter.bytes)
+    }
+
+    /** A broken counter, or a phase shorter than the OS's cache: not a failed upload. */
+    @Test fun aCounterThatNeverMovesFallsBackToWrittenBytes() = runBlocking {
+        StubServer(upload = StubReply.Respond(200, delayMs = 20)).use { server ->
+            val config = stubConfig(server.start())
+            val client = CloudflareClient(config.sanitized(requireHttps = false).httpUrl, concurrency = config.concurrency)
+            try {
+                val outcome = runUploadPhase(client, config, transmittedBytes = { 42L }) { _, _ -> }
+                assertNull(outcome.failure)
+                assertTrue("bytes=${outcome.summary.bytes}", outcome.summary.bytes > 0)
+                assertTrue("p90=${outcome.summary.p90Mbps}", outcome.summary.p90Mbps > 0)
+            } finally {
+                client.shutdown()
+            }
+        }
     }
 
     /** SYN retries move the OS counter; without a request body that isn't an upload. */
