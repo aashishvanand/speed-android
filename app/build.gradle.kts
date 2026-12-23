@@ -129,6 +129,9 @@ dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs)
     implementation(project(":data"))
 
+    // androidx.test needs 1.2.0, but AGP pins the test classpath to the app's
+    // version (1.1.0 through maps-compose), which then can't resolve.
+    constraints { implementation(libs.androidx.concurrent.futures) }
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
