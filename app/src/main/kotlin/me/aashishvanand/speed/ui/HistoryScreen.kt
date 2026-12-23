@@ -350,6 +350,14 @@ private fun HistoryRow(entry: HistoryEntry, onOpen: () -> Unit, onDelete: () -> 
             }
         )
     }
+    val openMenuOnSecondaryPress = Modifier.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent()
+                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) menuOpen = true
+            }
+        }
+    }
     val deleteMenu: @Composable () -> Unit = {
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             DropdownMenuItem(
@@ -368,7 +376,7 @@ private fun HistoryRow(entry: HistoryEntry, onOpen: () -> Unit, onDelete: () -> 
                 selected = false,
                 onClick = onOpen,
                 onLongClick = { menuOpen = true },
-                modifier = modifier.then(rowSemantics),
+                modifier = modifier.then(openMenuOnSecondaryPress).then(rowSemantics),
                 colors = TvListItemDefaults.colors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -395,14 +403,7 @@ private fun HistoryRow(entry: HistoryEntry, onOpen: () -> Unit, onDelete: () -> 
             ListItem(
                 modifier = modifier
                     .combinedClickable(onClick = onOpen, onLongClick = { menuOpen = true })
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) menuOpen = true
-                            }
-                        }
-                    }
+                    .then(openMenuOnSecondaryPress)
                     .then(rowSemantics),
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
                 overlineContent = overline,
