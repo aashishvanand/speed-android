@@ -130,6 +130,9 @@
     <string name="history_select_result">Select a result to see its details.</string>
     <string name="history_result">Result</string>
     <string name="history_measurements">Measurements</string>
+    <string name="history_latency_download">Latency During Download</string>
+    <string name="history_latency_upload">Latency During Upload</string>
+    <string name="history_data_used">Data Used</string>
     <string name="history_network">Network</string>
     <string name="history_connection">Connection</string>
     <string name="history_isp">Network</string>

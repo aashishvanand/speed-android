@@ -22,11 +22,12 @@ object HistoryCsv {
 
     /**
      * CSV of [entries] (given newest first, as stored), written oldest first so
-     * a spreadsheet reads it as a timeline. Same columns as the iOS export.
+     * a spreadsheet reads it as a timeline. The iOS export's columns come first;
+     * newer ones are only ever added at the end, so existing spreadsheets keep working.
      * Free text (ISP names like "Acme, Inc.") is escaped per RFC 4180.
      */
     fun format(entries: List<HistoryEntry>): String {
-        val lines = mutableListOf("date,connection,download_mbps,upload_mbps,latency_ms,jitter_ms,isp")
+        val lines = mutableListOf(HEADER)
         for (entry in entries.sortedBy { it.dateMillis }) {
             lines += listOf(
                 iso8601.format(Instant.ofEpochMilli(entry.dateMillis)),
@@ -35,7 +36,12 @@ object HistoryCsv {
                 entry.uploadMbps.toString(),
                 entry.pingMs.toString(),
                 entry.jitterMs?.toString() ?: "",
-                entry.ispName ?: ""
+                entry.ispName ?: "",
+                entry.downloadLatencyMs?.toString() ?: "",
+                entry.uploadLatencyMs?.toString() ?: "",
+                entry.colo ?: "",
+                entry.coloCity ?: "",
+                entry.bytesTransferred?.toString() ?: ""
             ).joinToString(",") { escape(it) }
         }
         return lines.joinToString("\n")
@@ -50,6 +56,9 @@ object HistoryCsv {
         if (safe.none { it == ',' || it == '"' || it == '\n' || it == '\r' }) return safe
         return "\"" + safe.replace("\"", "\"\"") + "\""
     }
+
+    private const val HEADER = "date,connection,download_mbps,upload_mbps,latency_ms,jitter_ms,isp," +
+        "download_latency_ms,upload_latency_ms,data_center,data_center_city,bytes_transferred"
 
     private val FORMULA_PREFIXES = setOf('=', '+', '-', '@')
 }

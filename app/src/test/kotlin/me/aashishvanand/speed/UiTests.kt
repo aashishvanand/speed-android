@@ -208,6 +208,21 @@ class HistoryScreenTests {
         compose.onNodeWithContentDescription("Download, 941.6 Mbps".let { "Download, 942 Mbps" }).performClick()
         compose.onNodeWithText("Result").assertIsDisplayed()
         compose.onNodeWithText("Measurements").assertIsDisplayed()
+        // Rows merge label and value for TalkBack; below the fold, so scroll to each.
+        compose.onNode(hasText("Latency During Upload") and hasText("20 ms")).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Network Quality").performScrollTo().assertIsDisplayed()
+        compose.onNode(hasText("Server") and hasText("San Jose (SJC)")).performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("Not measured").assertCountEquals(0)
+    }
+
+    /** Rows saved before the database kept the full result. */
+    @Test fun anOlderResultSaysWhatWasNotMeasured() {
+        val old = HistoryEntry(1, 1_700_000_000_000, 100.0, 50.0, 10.0, 1.5, "Old ISP", ConnectionType.WIFI.code)
+        compose.setContent { EdgeSpeedTheme { HistoryScreen(listOf(old), HistoryHealth(), HistoryActions({}, {}, {})) } }
+        compose.onNodeWithContentDescription("Download, 100 Mbps").performClick()
+        // Loaded latency twice, data used and server; and no grades without their inputs.
+        compose.onAllNodesWithText("Not measured").assertCountEquals(4)
+        compose.onAllNodesWithText("Network Quality").assertCountEquals(0)
     }
 }
 

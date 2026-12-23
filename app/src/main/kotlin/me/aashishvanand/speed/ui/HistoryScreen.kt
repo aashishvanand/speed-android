@@ -519,13 +519,17 @@ private fun HistoryDetail(entry: HistoryEntry, onBack: () -> Unit, showBack: Boo
                     InfoRow(stringResource(R.string.chip_idle_latency), SpeedFormat.milliseconds(entry.pingMs), valueWeight = FontWeight.SemiBold)
                     HorizontalDivider()
                     // A single idle probe has no jitter: missing data, not 0 ms.
-                    InfoRow(
-                        stringResource(R.string.chip_jitter),
-                        entry.jitterMs?.let { SpeedFormat.milliseconds(it, 1) } ?: stringResource(R.string.not_measured),
-                        valueWeight = if (entry.jitterMs != null) FontWeight.SemiBold else null
-                    )
+                    MeasuredRow(stringResource(R.string.chip_jitter), entry.jitterMs?.let { SpeedFormat.milliseconds(it, 1) })
+                    HorizontalDivider()
+                    MeasuredRow(stringResource(R.string.history_latency_download), entry.downloadLatencyMs?.let { SpeedFormat.milliseconds(it) })
+                    HorizontalDivider()
+                    MeasuredRow(stringResource(R.string.history_latency_upload), entry.uploadLatencyMs?.let { SpeedFormat.milliseconds(it) })
+                    HorizontalDivider()
+                    MeasuredRow(stringResource(R.string.history_data_used), entry.bytesTransferred?.let { SpeedFormat.bytes(it) })
                 }
             }
+            // As on the result screen: no card rather than a grade with a missing input.
+            entry.quality?.let { QualityCard(it) }
             SpeedCard {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.history_network), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -535,11 +539,19 @@ private fun HistoryDetail(entry: HistoryEntry, onBack: () -> Unit, showBack: Boo
                         InfoRow(stringResource(R.string.history_isp), it)
                     }
                     HorizontalDivider()
+                    MeasuredRow(stringResource(R.string.server_server), dataCenterText(entry.coloCity, entry.colo))
+                    HorizontalDivider()
                     InfoRow(stringResource(R.string.history_date), formatDate(context, entry.dateMillis, long = true))
                 }
             }
         }
     }
+}
+
+/** A measurement, or "Not measured" for one the run (or an older version of the app) didn't record. */
+@Composable
+private fun MeasuredRow(label: String, value: String?) {
+    InfoRow(label, value ?: stringResource(R.string.not_measured), valueWeight = if (value != null) FontWeight.SemiBold else null)
 }
 
 private fun connectionIcon(type: ConnectionType): ImageVector = when (type) {

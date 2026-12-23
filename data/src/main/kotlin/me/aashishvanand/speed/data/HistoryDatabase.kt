@@ -6,6 +6,8 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -46,11 +48,20 @@ interface HistoryDao {
  * Local-only history. Excluded from cloud backup and device transfer in the
  * app manifest, so results stay on the device, as on iOS with CloudKit off.
  */
-@Database(entities = [HistoryEntry::class], version = 1, exportSchema = true)
+@Database(entities = [HistoryEntry::class], version = 2, exportSchema = true)
 abstract class HistoryDatabase : RoomDatabase() {
     abstract fun history(): HistoryDao
 
     companion object {
         const val FILE_NAME = "history.db"
+
+        /** The rest of the result: loaded latency, data center and data used. */
+        internal val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (column in listOf("downloadLatencyMs REAL", "uploadLatencyMs REAL", "colo TEXT", "coloCity TEXT", "bytesTransferred INTEGER")) {
+                    db.execSQL("ALTER TABLE history ADD COLUMN $column")
+                }
+            }
+        }
     }
 }

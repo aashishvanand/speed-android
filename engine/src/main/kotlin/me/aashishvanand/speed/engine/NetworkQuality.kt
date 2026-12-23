@@ -36,6 +36,10 @@ data class NetworkQuality(
     val videoChatting: QualityGrade
 ) {
     companion object {
+        /** The larger loaded median minus the idle one, never below 0; null when neither phase was measured. */
+        fun loadedLatencyIncrease(idleMs: Double, downloadMs: Double?, uploadMs: Double?): Double? =
+            listOfNotNull(downloadMs, uploadMs).maxOrNull()?.let { maxOf(0.0, it - idleMs) }
+
         /**
          * @param download p90 download bandwidth in Mbps.
          * @param latencyMs unloaded (idle) latency.

@@ -108,7 +108,13 @@ object DemoData {
                 pingMs = it.ping,
                 jitterMs = 1.6,
                 ispName = if (it.type == ConnectionType.CELLULAR) "Example Mobile" else "Example Fiber",
-                connectionTypeCode = it.type.code
+                connectionTypeCode = it.type.code,
+                downloadLatencyMs = it.ping + 10,
+                uploadLatencyMs = it.ping + 16,
+                colo = "SJC",
+                coloCity = "San Jose",
+                // Mbps over an 8 s phase each way.
+                bytesTransferred = ((it.down + it.up) * 1_000_000).toLong()
             )
         }
     }
