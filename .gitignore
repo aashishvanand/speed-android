@@ -15,5 +15,6 @@ build/
 *.keystore
 keystore.properties
 
-# Local store material (as in speed-ios)
-PlayStore/
+# Local store material (as in speed-ios); the listing text is tracked
+PlayStore/*
+!PlayStore/README.md
