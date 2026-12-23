@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -12,13 +13,14 @@ import kotlinx.coroutines.flow.map
 data class AppSettings(
     /**
      * Whether a test starts by itself: on launch, on return to the app, and
-     * when the network comes back after a dropped run. A full test can move a
-     * gigabyte or more each way on a fast link, so people on capped plans the
-     * OS can't see can turn that off.
+     * when the network comes back after a dropped run. Off by default so
+     * untrusted cold launches can't consume data without explicit opt-in.
      */
-    val startsAutomatically: Boolean = true,
+    val startsAutomatically: Boolean = false,
     /** Ask before a manual test on a metered network or with Data Saver on. */
-    val warnsBeforeMeteredTest: Boolean = true
+    val warnsBeforeMeteredTest: Boolean = true,
+    /** Wall-clock time of the most recent launch-time automatic start, for cooldown. */
+    val lastAutoStartEpochMs: Long = 0L
 )
 
 private val Context.settingsStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -28,8 +30,9 @@ class SettingsRepository(context: Context) {
 
     val settings: Flow<AppSettings> = store.data.map { prefs ->
         AppSettings(
-            startsAutomatically = prefs[STARTS_AUTOMATICALLY] ?: true,
-            warnsBeforeMeteredTest = prefs[WARNS_BEFORE_METERED] ?: true
+            startsAutomatically = prefs[STARTS_AUTOMATICALLY] ?: false,
+            warnsBeforeMeteredTest = prefs[WARNS_BEFORE_METERED] ?: true,
+            lastAutoStartEpochMs = prefs[LAST_AUTO_START_EPOCH_MS] ?: 0L
         )
     }
 
@@ -41,8 +44,13 @@ class SettingsRepository(context: Context) {
         store.edit { it[WARNS_BEFORE_METERED] = value }
     }
 
+    suspend fun recordAutoStart(epochMs: Long) {
+        store.edit { it[LAST_AUTO_START_EPOCH_MS] = epochMs }
+    }
+
     private companion object {
         val STARTS_AUTOMATICALLY = booleanPreferencesKey("startsAutomatically")
         val WARNS_BEFORE_METERED = booleanPreferencesKey("warnsBeforeMeteredTest")
+        val LAST_AUTO_START_EPOCH_MS = longPreferencesKey("lastAutoStartEpochMs")
     }
 }
