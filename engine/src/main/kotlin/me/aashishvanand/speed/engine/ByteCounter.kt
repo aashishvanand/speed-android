@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicLong
  */
 internal class ByteCounter {
     private val total = AtomicLong()
+    private val rejected = AtomicLong()
     private val errors = AtomicLong()
     private val accepted = AtomicLong()
 
@@ -23,6 +24,7 @@ internal class ByteCounter {
 
     /** Takes back bytes already counted for a request the server rejected. */
     fun subtract(n: Long) {
+        rejected.addAndGet(n)
         total.updateAndGet { if (it >= n) it - n else 0 }
     }
 
@@ -62,6 +64,9 @@ internal class ByteCounter {
     }
 
     val totalBytes: Long get() = total.get()
+
+    /** Everything [subtract] took back. */
+    val rejectedBytes: Long get() = rejected.get()
     val errorCount: Long get() = errors.get()
     val acceptedCount: Long get() = accepted.get()
 }
