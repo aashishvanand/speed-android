@@ -362,20 +362,22 @@ private fun ScreenBody(
         }
 
         is ScreenLayout.TwoColumn -> {
+            // Room inside each scroll for the TV focus ring and scale, which it would clip.
+            val focusRoom = PaddingValues(vertical = if (isTv) 6.dp else 0.dp)
             Row(
                 Modifier.fillMaxSize().padding(outer),
                 horizontalArrangement = Arrangement.spacedBy(layout.gap, Alignment.CenterHorizontally)
             ) {
                 // Each column scrolls on its own, so neither stretches to the other's height.
                 Column(
-                    Modifier.weight(1f).widthIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                    Modifier.weight(1f).widthIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(focusRoom),
                     // Tighter on TV so the main button fits on a 1080p screen.
                     verticalArrangement = Arrangement.spacedBy(if (isTv) 14.dp else 24.dp)
                 ) {
                     PrimaryColumn(model, actions, startFocus, buttonFocus, showChips = false)
                 }
                 Column(
-                    Modifier.weight(1f).widthIn(max = 560.dp).verticalScroll(detailsScroll),
+                    Modifier.weight(1f).widthIn(max = 560.dp).verticalScroll(detailsScroll).padding(focusRoom),
                     verticalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
                     if (state.isRunning || state.phase == TestPhase.Finished) StatChips(state)
