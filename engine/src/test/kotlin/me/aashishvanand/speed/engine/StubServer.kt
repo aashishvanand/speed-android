@@ -108,7 +108,11 @@ class StubServer(
     }
 
     override fun close() {
-        runCatching { server.close() }
+        try {
+            server.close()
+        } catch (_: Exception) {
+            // Test teardown: nothing useful to report.
+        }
     }
 }
 
