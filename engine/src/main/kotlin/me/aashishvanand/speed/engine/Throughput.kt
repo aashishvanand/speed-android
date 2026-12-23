@@ -138,6 +138,7 @@ internal suspend fun runUploadPhase(
     client: CloudflareClient,
     config: SpeedTestConfig,
     lossWatch: LossWatch = LossWatch.DEFAULT,
+    transmittedBytes: (() -> Long?)? = null,
     onTick: (Double, Long) -> Unit
 ): PhaseOutcome {
     // One zero-filled buffer shared by every request.
@@ -147,6 +148,7 @@ internal suspend fun runUploadPhase(
         durationSeconds = config.uploadDurationSeconds,
         sampleIntervalSeconds = config.sampleIntervalSeconds,
         lossWatch = lossWatch,
+        transmittedBytes = transmittedBytes,
         onTick = onTick
     ) { counter ->
         while (isActive) {
@@ -214,10 +216,12 @@ private suspend fun measureThroughput(
     durationSeconds: Double,
     sampleIntervalSeconds: Double,
     lossWatch: LossWatch,
+    transmittedBytes: (() -> Long?)? = null,
     onTick: (Double, Long) -> Unit,
     worker: suspend kotlinx.coroutines.CoroutineScope.(ByteCounter) -> Unit
 ): PhaseOutcome = coroutineScope {
     val counter = ByteCounter()
+    val meter = transmittedBytes?.let { UploadMeter.start(it) }
     val samples = mutableListOf<ThroughputSample>()
     val workers = List(concurrency) { launch(Dispatchers.IO) { worker(counter) } }
 
@@ -240,26 +244,111 @@ private suspend fun measureThroughput(
             val dt = offset - lastOffset
             if (dt <= 0) continue
             val delta = if (bytes >= lastBytes) bytes - lastBytes else 0
-            val mbps = delta * 8.0 / dt / 1_000_000.0
-            samples += ThroughputSample(lastOffset, offset, mbps)
+            val mbps = if (meter != null) {
+                meter.tick(lastOffset, offset, writtenBytes = bytes, rejectedBytes = counter.rejectedBytes)
+            } else {
+                (delta * 8.0 / dt / 1_000_000.0).also { samples += ThroughputSample(lastOffset, offset, it) }
+            }
             lastBytes = bytes
             lastOffset = offset
+            // Loss detection always follows the workers' own count: on a dead
+            // link the OS counter keeps creeping up with retransmits and SYNs.
             if (delta > 0) lastProgressNanos = System.nanoTime()
             failure = connectionLoss(counter, lossWatch, movedBytes = delta > 0, lastProgressNanos)
             if (failure != null) break
-            onTick(mbps, bytes)
+            if (mbps != null) onTick(mbps, meter?.bytes ?: bytes)
         }
     } finally {
         workers.forEach { it.cancel() }
     }
     workers.forEach { it.cancelAndJoin() }
 
+    val duration = if (lastOffset > 0) lastOffset else durationSeconds
     PhaseOutcome(
-        summary = summarize(counter.totalBytes, samples, if (lastOffset > 0) lastOffset else durationSeconds),
+        summary = when {
+            meter == null -> summarize(counter.totalBytes, samples, duration)
+
+            // No request body ever went out, so all the OS saw was handshakes.
+            counter.totalBytes == 0L -> ThroughputSummary.ZERO.copy(durationSeconds = duration)
+
+            else -> meter.finish().let { summarize(meter.bytes, it, duration) }
+        },
         lastRejectedStatus = counter.lastRejectedStatus,
         acceptedRequests = counter.acceptedCount,
         failure = failure
     )
+}
+
+/**
+ * Turns the OS's cumulative transmit counter into throughput samples.
+ *
+ * Android 15 and later caches the counter for a second, so at a 200 ms tick it
+ * stands still for several reads and then jumps by a whole second's bytes. Read
+ * naively that is a run of zeros and a spike several times the real speed,
+ * which is exactly what p90 would report. So ticks where the counter hasn't
+ * moved are held, and the next jump is spread evenly over all of them. Every
+ * tick still gives one sample, which keeps percentiles weighted by time.
+ */
+internal class UploadMeter private constructor(private val read: () -> Long?, private val base: Long) {
+    private val samples = mutableListOf<ThroughputSample>()
+    private val held = mutableListOf<ThroughputSample>()
+    private var lastRaw = base
+    private var lastMbps: Double? = null
+
+    /** Bytes sent since the phase began, less those of refused requests. */
+    var bytes = 0L
+        private set
+
+    /**
+     * Records the tick from [start] to [end] and returns the speed to show for
+     * it, or null while there is nothing to go on yet.
+     *
+     * The OS counts a retransmitted packet every time it's sent, so on a lossy
+     * link its figure can run past what was uploaded. [writtenBytes], what the
+     * workers have written (refused requests already taken off), caps it.
+     */
+    fun tick(start: Double, end: Double, writtenBytes: Long, rejectedBytes: Long): Double? {
+        held += ThroughputSample(start, end, 0.0)
+        val raw = read()
+        if (raw == null || raw <= lastRaw) {
+            return if (heldSeconds() > MAX_CACHE_SECONDS) 0.0 else lastMbps
+        }
+        lastRaw = raw
+        val now = (raw - base - rejectedBytes).coerceIn(0L, maxOf(0L, writtenBytes))
+        val mbps = maxOf(0L, now - bytes) * 8.0 / heldSeconds() / 1_000_000.0
+        bytes = now
+        samples += held.map { it.copy(mbps = mbps) }
+        held.clear()
+        lastMbps = mbps
+        return mbps
+    }
+
+    /**
+     * Settles the ticks since the counter last moved. A short tail is only the
+     * cache: its speed is unknown, so it gives no samples, and its bytes are
+     * estimated at the last known speed. A longer one is a real stall.
+     */
+    fun finish(): List<ThroughputSample> {
+        if (held.isNotEmpty()) {
+            if (heldSeconds() > MAX_CACHE_SECONDS) {
+                samples += held
+            } else {
+                bytes += ((lastMbps ?: 0.0) * heldSeconds() * 1_000_000.0 / 8.0).toLong()
+            }
+            held.clear()
+        }
+        return samples
+    }
+
+    private fun heldSeconds() = held.last().end - held.first().start
+
+    companion object {
+        /** Android's 1 s cache, plus slack for the tick that finds it expired. */
+        const val MAX_CACHE_SECONDS = 1.5
+
+        /** Null when the counter can't be read, so the caller counts writes instead. */
+        fun start(read: () -> Long?): UploadMeter? = read()?.takeIf { it >= 0 }?.let { UploadMeter(read, it) }
+    }
 }
 
 /**

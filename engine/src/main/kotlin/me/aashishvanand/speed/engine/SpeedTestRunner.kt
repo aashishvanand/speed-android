@@ -57,14 +57,30 @@ class SpeedTestRunner internal constructor(
     private val networkStatus: () -> NetworkStatus?,
     private val fetchLocations: Boolean,
     private val scope: CoroutineScope,
-    requireHttps: Boolean
+    requireHttps: Boolean,
+    /**
+     * Cumulative payload bytes the app has handed to the network, or null when
+     * unavailable. The upload body's own count includes bytes still sitting in
+     * the TCP send buffer, which on a slow link is most of a phase. The value
+     * may be cached for a while by the OS; see [UploadMeter].
+     */
+    private val uploadTransmittedBytes: (() -> Long?)? = null
 ) {
     constructor(
         config: SpeedTestConfig = SpeedTestConfig.DEFAULT,
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         networkStatus: () -> NetworkStatus? = { null },
-        fetchLocations: Boolean = true
-    ) : this(config, Timing.DEFAULT, networkStatus, fetchLocations, scope, requireHttps = true)
+        fetchLocations: Boolean = true,
+        uploadTransmittedBytes: (() -> Long?)? = null
+    ) : this(
+        config,
+        Timing.DEFAULT,
+        networkStatus,
+        fetchLocations,
+        scope,
+        requireHttps = true,
+        uploadTransmittedBytes = uploadTransmittedBytes
+    )
 
     /** Engine timings that tests shrink. Production always uses [DEFAULT]. */
     internal data class Timing(
@@ -236,7 +252,7 @@ class SpeedTestRunner internal constructor(
                     updateNow(id) { it.copy(latencyMs = ms) }
                 }
             }
-            val upload = runUploadPhase(client, config, lossWatch) { mbps, _ ->
+            val upload = runUploadPhase(client, config, lossWatch, uploadTransmittedBytes) { mbps, _ ->
                 updateNow(id) { it.copy(uploadMbps = mbps, uploadSamples = (it.uploadSamples + mbps).takeLast(MAX_GRAPH_POINTS)) }
             }
             failure(upload)?.let { failure ->

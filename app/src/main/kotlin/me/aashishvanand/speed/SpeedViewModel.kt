@@ -46,7 +46,8 @@ class SpeedViewModel(
         scope = viewModelScope,
         networkStatus = { connectivityMonitor.currentStatus() },
         // TV shows no map, so the colo coordinate list would be dead weight.
-        fetchLocations = !isTv
+        fetchLocations = !isTv,
+        uploadTransmittedBytes = ::transmittedPayloadBytes
     )
 
     val state: StateFlow<RunnerState> = runner.state

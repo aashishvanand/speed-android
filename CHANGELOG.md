@@ -29,6 +29,8 @@
   Cancel button was barely distinguishable when focused).
 - TV: focus stays on the main button when a test starts automatically; it
   used to fall to History, so OK mid-test opened History instead of Cancel.
+- Upload speed counts what Android reports as sent instead of what was written
+  into the send buffer, which overstated slow uplinks.
 - Tabletop posture splits exactly at the hinge (it was offset by the top bar).
 - An upload phase where the server refused every request now fails as "Test
   Refused" instead of occasionally finishing at 0 Mbps.
