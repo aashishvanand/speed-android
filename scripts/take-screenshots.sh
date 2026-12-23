@@ -42,7 +42,7 @@ ADB="$SDK/platform-tools/adb"
 EMULATOR="$SDK/emulator/emulator"
 AVDMANAGER="$SDK/cmdline-tools/latest/bin/avdmanager"
 ARCH=$(uname -m)
-if [ "$ARCH" = "arm64" ]; then ARCH=arm64-v8a; elif [ "$ARCH" = "x86_64" ]; then ARCH=x86_64; fi
+if [ "$ARCH" = "arm64" ] || [ "$ARCH" = "aarch64" ]; then ARCH=arm64-v8a; fi
 
 for tool in "$ADB" "$EMULATOR" "$AVDMANAGER"; do
   if [ ! -x "$tool" ]; then
@@ -51,8 +51,11 @@ for tool in "$ADB" "$EMULATOR" "$AVDMANAGER"; do
   fi
 done
 
-targets=("${@:-phone tablet7 tablet10 tv fold}")
-targets=(${targets[*]})
+if [ $# -eq 0 ]; then
+  targets=(phone tablet7 tablet10 tv fold)
+else
+  targets=("$@")
+fi
 
 serial=""
 emu_pid=""
@@ -71,14 +74,14 @@ trap cleanup EXIT
 
 system_image() { # kind (google_apis_playstore|google-tv)
   local kind=$1 dir api image
-  for dir in $(find "$SDK/system-images" -mindepth 3 -maxdepth 3 -type d -path "*/$kind/$ARCH" 2>/dev/null | sort -Vr); do
+  while IFS= read -r dir; do
     image=$(basename "$(dirname "$(dirname "$dir")")")
     api=${image#android-}
     if [ -n "$api" ]; then
       echo "android-$api;$kind;$ARCH"
       return
     fi
-  done
+  done < <(find "$SDK/system-images" -mindepth 3 -maxdepth 3 -type d -path "*/$kind/$ARCH" 2>/dev/null | sort -Vr)
   return 1
 }
 
@@ -98,6 +101,11 @@ ensure_avd() { # avd device kind
 
 boot_emulator() { # avd port
   local avd=$1 port=$2
+  # A running emulator on this port would be captured, and killed by cleanup.
+  if "$ADB" devices | grep -q "^emulator-$port[[:space:]]"; then
+    echo "emulator-$port is already running; close it and try again" >&2
+    exit 1
+  fi
   serial="emulator-$port"
   "$EMULATOR" -avd "$avd" -port "$port" -no-snapshot -no-audio -no-boot-anim \
     -gpu swiftshader_indirect -no-window >/dev/null 2>&1 &
