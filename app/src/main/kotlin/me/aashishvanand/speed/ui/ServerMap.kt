@@ -94,6 +94,10 @@ fun ServerGoogleMap(server: LatLng, client: LatLng?, modifier: Modifier = Modifi
         LaunchedEffect(fitted) { camera.position = fitted }
         GoogleMap(
             modifier = Modifier.fillMaxSize(),
+            // A static lite-mode map is not a control: keep it out of focus
+            // traversal so it can't take focus and scroll the result page on
+            // launch (seen on Android 7).
+            focusable = false,
             cameraPositionState = camera,
             googleMapOptionsFactory = { GoogleMapOptions().liteMode(true) },
             properties = MapProperties(mapStyleOptions = style),
